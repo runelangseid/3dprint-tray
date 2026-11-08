@@ -1,0 +1,128 @@
+package tray
+
+import (
+	"strings"
+	"testing"
+
+	"heat-button/internal/config"
+	"heat-button/internal/prusalink"
+)
+
+func TestBuildViewIdleCold(t *testing.T) {
+	cfg := config.Config{Title: "MK4S", Nozzle: 230, Bed: 85}
+	s := prusalink.Snapshot{
+		Online: true, State: "IDLE", HasTemps: true,
+		TempNozzle: 25, TargetNozzle: 0, TempBed: 23, TargetBed: 0,
+	}
+	v := buildView(cfg, s, "", false)
+	if v.kind != kindIdle {
+		t.Fatalf("kind %d", v.kind)
+	}
+	if line(v, idState).text != "Klar" {
+		t.Fatalf("state %q", line(v, idState).text)
+	}
+	if line(v, idPreheat).disabled {
+		t.Fatal("preheat should be enabled")
+	}
+	if !line(v, idHeatOff).disabled {
+		t.Fatal("heat off should be disabled while cold")
+	}
+	if !line(v, idCancel).disabled {
+		t.Fatal("cancel should be disabled")
+	}
+	if !strings.Contains(line(v, idPreheat).text, "230 / 85") {
+		t.Fatal(line(v, idPreheat).text)
+	}
+}
+
+func TestBuildViewHeatingAndPrinting(t *testing.T) {
+	cfg := config.Config{Title: "MK4S", Nozzle: 230, Bed: 85}
+	heating := prusalink.Snapshot{
+		Online: true, State: "FINISHED", HasTemps: true,
+		TempNozzle: 160, TargetNozzle: 230, TempBed: 50, TargetBed: 85,
+	}
+	hv := buildView(cfg, heating, "", false)
+	if hv.kind != kindHeating {
+		t.Fatalf("heat kind %d", hv.kind)
+	}
+	if line(hv, idHeatOff).disabled || line(hv, idPreheat).disabled {
+		t.Fatal("heat controls should be enabled while the printer is free and hot")
+	}
+
+	printing := prusalink.Snapshot{
+		Online: true, State: "PRINTING", JobID: 9, JobName: "del.bgcode",
+		HasTemps: true, TempNozzle: 230, TargetNozzle: 230, TempBed: 85, TargetBed: 85,
+		HasProgress: true, Progress: 42, HasRemaining: true, TimeRemaining: 4000,
+	}
+	pv := buildView(cfg, printing, "", false)
+	if pv.kind != kindPrinting || pv.progress != 42 {
+		t.Fatalf("print view %+v", pv)
+	}
+	if !line(pv, idPreheat).disabled || !line(pv, idHeatOff).disabled {
+		t.Fatal("heat controls should be disabled while printing")
+	}
+	if line(pv, idPause).disabled || line(pv, idPause).text != "Pause" {
+		t.Fatalf("pause %+v", line(pv, idPause))
+	}
+	if line(pv, idCancel).disabled {
+		t.Fatal("cancel should be enabled")
+	}
+	if line(pv, idJob).text != "del.bgcode" {
+		t.Fatal(line(pv, idJob).text)
+	}
+	if !strings.Contains(line(pv, idProgress).text, "42 %") || !strings.Contains(line(pv, idProgress).text, "1 t 6 min") {
+		t.Fatal(line(pv, idProgress).text)
+	}
+	if len([]rune(pv.tooltip)) > 127 {
+		t.Fatalf("tooltip len %d", len([]rune(pv.tooltip)))
+	}
+}
+
+func TestPausedAndBusyAndTooltipCap(t *testing.T) {
+	cfg := config.Config{Title: "MK4S", Nozzle: 230, Bed: 85}
+	paused := prusalink.Snapshot{Online: true, State: "PAUSED", JobID: 3, HasProgress: true, Progress: 10}
+	pv := buildView(cfg, paused, "", false)
+	if line(pv, idPause).text != "Fortsett" || line(pv, idPause).disabled {
+		t.Fatalf("resume %+v", line(pv, idPause))
+	}
+
+	busy := buildView(cfg, paused, "", true)
+	if !line(busy, idPause).disabled || !line(busy, idCancel).disabled {
+		t.Fatal("actions should be disabled while a command is running")
+	}
+
+	long := prusalink.Snapshot{
+		Online:   false,
+		Err:      strings.Repeat("feil ", 80),
+		HasTemps: true, TempNozzle: 200, TargetNozzle: 230, TempBed: 80, TargetBed: 85,
+	}
+	tv := buildView(cfg, long, strings.Repeat("oppdatering ", 40), false)
+	if n := len([]rune(tv.tooltip)); n > 127 {
+		t.Fatalf("tooltip len %d: %s", n, tv.tooltip)
+	}
+	if line(tv, idState).text == "" || !strings.HasPrefix(line(tv, idState).text, "Ingen kontakt") {
+		t.Fatal(line(tv, idState).text)
+	}
+}
+
+func TestHotAndCooling(t *testing.T) {
+	hot := prusalink.Snapshot{Online: true, State: "IDLE", HasTemps: true, TempNozzle: 229, TargetNozzle: 230, TempBed: 84, TargetBed: 85}
+	label, kind, _ := describe(hot)
+	if label != "Varm" || kind != kindHot {
+		t.Fatalf("%s %d", label, kind)
+	}
+	cooling := prusalink.Snapshot{Online: true, State: "IDLE", HasTemps: true, TempNozzle: 80, TargetNozzle: 0, TempBed: 40, TargetBed: 0}
+	label, kind, _ = describe(cooling)
+	if label != "Avkjøling" || kind != kindCooling {
+		t.Fatalf("%s %d", label, kind)
+	}
+}
+
+func line(v view, id int) menuLine {
+	for _, l := range v.lines {
+		if l.id == id {
+			return l
+		}
+	}
+	return menuLine{}
+}

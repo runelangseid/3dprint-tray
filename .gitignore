@@ -1,0 +1,5 @@
+# Ferdig program. Bygges på nytt med build.bat eller GitHub Actions.
+*.exe
+
+# Lokal PrusaLink-konfigurasjon. Inneholder passord.
+settings.ini

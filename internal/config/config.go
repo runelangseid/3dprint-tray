@@ -1,0 +1,156 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+const settingsName = "settings.ini"
+
+type Config struct {
+	Username       string
+	Password       string
+	IP             string
+	Title          string
+	Nozzle         int
+	Bed            int
+	TimerMinutes   int
+	Storage        string
+	Model          string
+	NozzleDiameter string
+}
+
+func Find() (string, error) {
+	var candidates []string
+	if exe, err := os.Executable(); err == nil {
+		candidates = append(candidates, filepath.Join(filepath.Dir(exe), settingsName))
+	}
+	if cwd, err := os.Getwd(); err == nil {
+		cwdPath := filepath.Join(cwd, settingsName)
+		if len(candidates) == 0 || !samePath(candidates[0], cwdPath) {
+			candidates = append(candidates, cwdPath)
+		}
+	}
+	for _, p := range candidates {
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return p, nil
+		}
+	}
+	if len(candidates) == 0 {
+		return "", fmt.Errorf("fant ikke %s", settingsName)
+	}
+	dest := candidates[0]
+	if err := os.WriteFile(dest, []byte(Template()), 0600); err != nil {
+		return "", fmt.Errorf("fant ikke %s, og klarte ikke å lage den: %v", settingsName, err)
+	}
+	return "", fmt.Errorf("laget %s. Fyll inn passord fra printeren og start programmet på nytt.", dest)
+}
+
+func Load(path string) (Config, error) {
+	var cfg Config
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return cfg, fmt.Errorf("kan ikke lese %s: %v", path, err)
+	}
+	text := strings.TrimPrefix(string(raw), "\uFEFF")
+	values := map[string]string{}
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		eq := strings.IndexByte(line, '=')
+		if eq < 0 {
+			return cfg, fmt.Errorf("uforståelig linje i %s: %s", path, line)
+		}
+		key := strings.ToLower(strings.TrimSpace(line[:eq]))
+		val := strings.TrimSpace(line[eq+1:])
+		if i := strings.Index(val, " #"); i >= 0 {
+			val = strings.TrimSpace(val[:i])
+		}
+		values[key] = strings.Trim(val, `"'`)
+	}
+
+	cfg.Username = values["username"]
+	cfg.Password = values["password"]
+	cfg.IP = strings.TrimPrefix(strings.TrimPrefix(values["ip"], "http://"), "https://")
+	cfg.IP = strings.TrimRight(cfg.IP, "/")
+	cfg.Title = values["title"]
+	cfg.Storage = strings.Trim(values["storage"], "/")
+	cfg.Model = values["model"]
+	cfg.NozzleDiameter = values["nozzle_diameter"]
+
+	if cfg.Username == "" || cfg.IP == "" || cfg.Title == "" {
+		return cfg, fmt.Errorf("settings.ini må ha username, ip og title")
+	}
+	if cfg.Password == "" {
+		return cfg, fmt.Errorf("passord mangler i %s. Det står på printeren under Innstillinger, Nettverk, PrusaLink.", path)
+	}
+	if cfg.Storage == "" {
+		cfg.Storage = "usb"
+	}
+
+	if cfg.Nozzle, err = requiredInt(values, "nozzle", 1, 300); err != nil {
+		return cfg, err
+	}
+	if cfg.Bed, err = requiredInt(values, "bed", 1, 120); err != nil {
+		return cfg, err
+	}
+	if cfg.TimerMinutes, err = requiredInt(values, "timer_minutes", 0, 240); err != nil {
+		return cfg, err
+	}
+	return cfg, nil
+}
+
+func Template() string {
+	return `# PrusaLink. Brukernavn er vanligvis maker.
+# Passordet står på printeren: Innstillinger → Nettverk → PrusaLink.
+username = maker
+password =
+ip = 192.168.1.34
+title = MK4S
+
+# Preheat PETG på MK4S: dyse 170 °C, seng 85 °C.
+# 170 er temperaturen menyen Preheat faktisk varmer dysen til.
+# Full printetemperatur for PETG er 230 °C. Bytt nozzle under hvis du vil det.
+nozzle = 170
+bed = 85
+
+# Minutter før printeren skrur av varmen av seg selv. 0 hopper over kommandoen.
+timer_minutes = 30
+
+# Lagring på printeren. En USB-pinne må sitte i skriveren.
+storage = usb
+
+# Må stemme med printeren, ellers ber skjermen om bekreftelse.
+model = MK4S
+nozzle_diameter = 0.4
+`
+}
+
+func samePath(a, b string) bool {
+	aa, err1 := filepath.Abs(a)
+	bb, err2 := filepath.Abs(b)
+	if err1 != nil || err2 != nil {
+		return strings.EqualFold(a, b)
+	}
+	return strings.EqualFold(aa, bb)
+}
+
+func requiredInt(values map[string]string, key string, min, max int) (int, error) {
+	raw, ok := values[key]
+	if !ok || raw == "" {
+		return 0, fmt.Errorf("settings.ini mangler %s", key)
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return 0, fmt.Errorf("%s må være et heltall", key)
+	}
+	if n < min || n > max {
+		return 0, fmt.Errorf("%s må være mellom %d og %d", key, min, max)
+	}
+	return n, nil
+}

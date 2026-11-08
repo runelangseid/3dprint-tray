@@ -1,0 +1,34 @@
+name: Windows
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Hent koden
+        uses: actions/checkout@v4
+
+      - name: Sett opp Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Test
+        run: go test ./...
+
+      - name: Bygg preheat.exe
+        run: go build -ldflags "-s -w -H windowsgui" -o preheat.exe ./cmd/preheat
+
+      - name: Last opp programmet
+        uses: actions/upload-artifact@v4
+        with:
+          name: preheat-windows
+          path: preheat.exe
+          if-no-files-found: error
