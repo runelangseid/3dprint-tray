@@ -30,6 +30,29 @@ func TestLoadPushover(t *testing.T) {
 	}
 }
 
+func TestLoadHomeAssistant(t *testing.T) {
+	off, err := Load(writeSettings(t, baseSettings))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if off.HAEnabled() {
+		t.Fatal("empty Home Assistant settings should disable power on")
+	}
+
+	on, err := Load(writeSettings(t, baseSettings+"ha_url = 192.168.1.10:8123\nha_token = ha-token\nha_switch = Switch.Printer\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !on.HAEnabled() || on.HAURL != "http://192.168.1.10:8123" || on.HASwitch != "switch.printer" {
+		t.Fatalf("%+v", on)
+	}
+
+	_, err = Load(writeSettings(t, baseSettings+"ha_url = http://192.168.1.10:8123\n"))
+	if err == nil || !strings.Contains(err.Error(), "ha_switch") {
+		t.Fatal(err)
+	}
+}
+
 func TestFindSettingsLocations(t *testing.T) {
 	root := t.TempDir()
 	exeDir := filepath.Join(root, "exe")

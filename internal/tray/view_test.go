@@ -36,6 +36,28 @@ func TestBuildViewIdleCold(t *testing.T) {
 	if line(v, idTestPush).text != "" {
 		t.Fatal("pushover test should stay hidden without keys")
 	}
+	if line(v, idPowerOn).text != "" || line(v, idPowerOff).text != "" {
+		t.Fatal("power controls should stay hidden without Home Assistant")
+	}
+}
+
+func TestPowerOnMenu(t *testing.T) {
+	cfg := config.Config{Title: "MK4S", Nozzle: 230, Bed: 85, HAURL: "http://ha.local:8123", HAToken: "token", HASwitch: "switch.printer"}
+	offline := buildView(cfg, prusalink.Snapshot{Online: false, Err: "nede"}, "", false)
+	if line(offline, idPowerOn).text != "Slå på printer" || line(offline, idPowerOn).disabled {
+		t.Fatalf("%+v", line(offline, idPowerOn))
+	}
+	if !line(offline, idPowerOff).disabled {
+		t.Fatal("power off should stay inactive while the printer is off")
+	}
+	online := buildView(cfg, prusalink.Snapshot{Online: true, State: "IDLE"}, "", false)
+	if !line(online, idPowerOn).disabled || line(online, idPowerOff).disabled {
+		t.Fatalf("idle power %+v %+v", line(online, idPowerOn), line(online, idPowerOff))
+	}
+	printing := buildView(cfg, prusalink.Snapshot{Online: true, State: "PRINTING", JobID: 1}, "", false)
+	if !line(printing, idPowerOff).disabled {
+		t.Fatal("power off should wait until the job is finished")
+	}
 }
 
 func TestPushoverMenu(t *testing.T) {

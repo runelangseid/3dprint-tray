@@ -25,6 +25,8 @@ const (
 	idRefresh  = 15
 	idQuit     = 16
 	idTestPush = 17
+	idPowerOn  = 18
+	idPowerOff = 19
 )
 
 type iconKind int
@@ -89,8 +91,14 @@ func buildView(cfg config.Config, s prusalink.Snapshot, notice string, busy bool
 	if strings.EqualFold(s.State, "PAUSED") {
 		pauseLabel = "Fortsett"
 	}
+	v.lines = append(v.lines, separator())
+	if cfg.HAEnabled() {
+		v.lines = append(v.lines,
+			item(idPowerOn, "Slå på printer", s.Online || busy),
+			item(idPowerOff, "Slå av printer", powerOffDisabled(s, busy)),
+		)
+	}
 	v.lines = append(v.lines,
-		separator(),
 		item(idPreheat, fmt.Sprintf("Forvarm PETG (%d / %d °C)", cfg.Nozzle, cfg.Bed), !preheatOn),
 		item(idHeatOff, "Slå av varme", !heatOffOn),
 		separator(),
@@ -108,6 +116,18 @@ func buildView(cfg config.Config, s prusalink.Snapshot, notice string, busy bool
 		item(idQuit, "Avslutt", false),
 	)
 	return v
+}
+
+func powerOffDisabled(s prusalink.Snapshot, busy bool) bool {
+	if busy || !s.Online {
+		return true
+	}
+	switch strings.ToUpper(strings.TrimSpace(s.State)) {
+	case "PRINTING", "PAUSED", "ATTENTION", "BUSY":
+		return true
+	default:
+		return false
+	}
 }
 
 func item(id int, text string, disabled bool) menuLine {

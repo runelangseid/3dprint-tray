@@ -32,6 +32,8 @@ Temperaturene for forvarming står i `settings.ini` (`nozzle` og `bed`). `timer_
 
 Pushover er valgfritt. Fyll inn `pushover_user` og `pushover_token` for varsel når en print er ferdig, og et høyere prioritert varsel når skriveren trenger deg, har feil, eller pauser med en melding. Forvarming og avslåing varsler ikke. En tilstand som allerede gjelder når programmet starter, sendes ikke på nytt, men en print som blir ferdig etterpå gjør det. Menyen har «Test Pushover» når nøklene er satt. Brukernøkkelen står på [pushover.net](https://pushover.net/), og app-nøkkelen lages under Your Applications.
 
+Home Assistant er valgfritt. Fyll inn `ha_url`, `ha_token` og `ha_switch` for å slå strømmen av og på fra menyen. Nøkkelen lages i Home Assistant under profilen, Sikkerhet, Langlevde tilgangsnøkler. `ha_switch` er entity-id for strømbryteren. «Slå på printer» vises når skriveren ikke svarer, og programmet venter til PrusaLink er oppe. «Slå av printer» kutter strømmen med en gang når skriveren er på. Valget er utilgjengelig når skriveren er av, og mens en jobb pågår.
+
 ## Installer
 
 Dobbeltklikk `install.bat`. Den bygger programmet, kopierer `preheat.exe` til `C:\Program Files\Heat Button` og legger en snarvei i oppstarten. Windows ber om administrator for kopieringen. Selve appen starter uten administrator.
@@ -65,4 +67,5 @@ go test ./...
 | `internal/prusalink` | PrusaLink: digest-innlogging, status, jobb og gcode |
 | `internal/alert` | Når et Pushover-varsel skal sendes |
 | `internal/pushover` | Kall mot Pushover |
+| `internal/homeassistant` | Slår strømbryteren i Home Assistant av og på |
 | `internal/tray` | Systemkurv, ikon og meny |

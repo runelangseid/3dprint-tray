@@ -26,6 +26,9 @@ type Config struct {
 	NozzleDiameter string
 	PushoverUser   string
 	PushoverToken  string
+	HAURL          string
+	HAToken        string
+	HASwitch       string
 }
 
 func Find() (string, error) {
@@ -143,11 +146,42 @@ func Load(path string) (Config, error) {
 	if (cfg.PushoverUser == "") != (cfg.PushoverToken == "") {
 		return cfg, fmt.Errorf("pushover_user og pushover_token må fylles ut sammen, eller stå tomme")
 	}
+	cfg.HAURL = strings.TrimRight(values["ha_url"], "/")
+	cfg.HAToken = values["ha_token"]
+	cfg.HASwitch = strings.ToLower(values["ha_switch"])
+	haSet := 0
+	if cfg.HAURL != "" {
+		haSet++
+	}
+	if cfg.HAToken != "" {
+		haSet++
+	}
+	if cfg.HASwitch != "" {
+		haSet++
+	}
+	if haSet != 0 && haSet != 3 {
+		return cfg, fmt.Errorf("ha_url, ha_token og ha_switch må fylles ut sammen, eller stå tomme")
+	}
+	if cfg.HAURL != "" {
+		if !strings.Contains(cfg.HAURL, "://") {
+			cfg.HAURL = "http://" + cfg.HAURL
+		}
+		if !strings.HasPrefix(cfg.HAURL, "http://") && !strings.HasPrefix(cfg.HAURL, "https://") {
+			return cfg, fmt.Errorf("ha_url må starte med http:// eller https://")
+		}
+		if !strings.Contains(cfg.HASwitch, ".") || strings.ContainsAny(cfg.HASwitch, " /") {
+			return cfg, fmt.Errorf("ha_switch må være en entity-id, for eksempel switch.printer")
+		}
+	}
 	return cfg, nil
 }
 
 func (c Config) PushoverEnabled() bool {
 	return c.PushoverUser != "" && c.PushoverToken != ""
+}
+
+func (c Config) HAEnabled() bool {
+	return c.HAURL != "" && c.HAToken != "" && c.HASwitch != ""
 }
 
 func Template() string {
@@ -179,6 +213,13 @@ nozzle_diameter = 0.4
 # App-nøkkelen lages under Your Applications.
 pushover_user =
 pushover_token =
+
+# Home Assistant. Tomme felt skjuler av og på for strømmen.
+# Nøkkelen lages i profilen: Sikkerhet, Langlevde tilgangsnøkler.
+# ha_switch er entity-id for strømbryteren, for eksempel switch.printer.
+ha_url =
+ha_token =
+ha_switch =
 `
 }
 

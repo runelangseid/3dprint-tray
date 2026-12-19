@@ -18,6 +18,7 @@ import (
 
 	"heat-button/internal/alert"
 	"heat-button/internal/config"
+	"heat-button/internal/homeassistant"
 	"heat-button/internal/prusalink"
 	"heat-button/internal/pushover"
 )
@@ -402,6 +403,21 @@ func (a *app) onCommand(id int) {
 		openBrowser("http://" + a.cfg.IP + "/")
 	case idRefresh:
 		a.poke()
+	case idPowerOn:
+		if a.cfg.HAEnabled() {
+			a.startAction("Slår på printeren …", "Printeren er på.", func() error {
+				if err := homeassistant.TurnOn(a.ctx, nil, a.cfg.HAURL, a.cfg.HAToken, a.cfg.HASwitch); err != nil {
+					return err
+				}
+				return waitForPrinter(a.ctx, a.client, a.cfg)
+			})
+		}
+	case idPowerOff:
+		if a.cfg.HAEnabled() {
+			a.startAction("Slår av printeren …", "Printeren er slått av.", func() error {
+				return homeassistant.TurnOff(a.ctx, nil, a.cfg.HAURL, a.cfg.HAToken, a.cfg.HASwitch)
+			})
+		}
 	case idPreheat:
 		msg := "Forvarming er startet."
 		if a.cfg.TimerMinutes > 0 {
@@ -445,6 +461,31 @@ func (a *app) onCommand(id int) {
 		a.startAction("Avbryter …", "Jobben er avbrutt.", func() error {
 			return prusalink.JobCommand(a.ctx, a.client, a.cfg, jobID, "cancel")
 		})
+	}
+}
+
+func waitForPrinter(ctx context.Context, client *http.Client, cfg config.Config) error {
+	deadline := time.Now().Add(2 * time.Minute)
+	for {
+		reqCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		_, err := prusalink.FetchStatus(reqCtx, client, cfg)
+		cancel()
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("printeren svarer ikke ennå")
+		}
+		timer := time.NewTimer(3 * time.Second)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
 	}
 }
 
