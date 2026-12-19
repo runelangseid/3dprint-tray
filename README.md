@@ -32,6 +32,12 @@ Temperaturene for forvarming står i `settings.ini` (`nozzle` og `bed`). `timer_
 
 Pushover er valgfritt. Fyll inn `pushover_user` og `pushover_token` for varsel når en print er ferdig, og et høyere prioritert varsel når skriveren trenger deg, har feil, eller pauser med en melding. Forvarming og avslåing varsler ikke. En tilstand som allerede gjelder når programmet starter, sendes ikke på nytt, men en print som blir ferdig etterpå gjør det. Menyen har «Test Pushover» når nøklene er satt. Brukernøkkelen står på [pushover.net](https://pushover.net/), og app-nøkkelen lages under Your Applications.
 
+## Installer
+
+Dobbeltklikk `install.bat`. Den bygger programmet, kopierer `preheat.exe` til `C:\Program Files\Heat Button` og legger en snarvei i oppstarten. Windows ber om administrator for kopieringen. Selve appen starter uten administrator.
+
+Innstillingene kopieres til `%APPDATA%\Heat Button\settings.ini`. Kjør `install.bat` på nytt etter at du har endret `settings.ini` i denne mappa. `install.bat -Uninstall` fjerner programmet og snarveiene, og lar innstillingene ligge.
+
 ## Bygg lokalt
 
 [Go](https://go.dev/dl/) må være installert.

@@ -8,7 +8,10 @@ import (
 	"strings"
 )
 
-const settingsName = "settings.ini"
+const (
+	settingsName = "settings.ini"
+	AppDirName   = "Heat Button"
+)
 
 type Config struct {
 	Username       string
@@ -26,29 +29,60 @@ type Config struct {
 }
 
 func Find() (string, error) {
-	var candidates []string
+	exeDir := ""
 	if exe, err := os.Executable(); err == nil {
-		candidates = append(candidates, filepath.Join(filepath.Dir(exe), settingsName))
+		exeDir = filepath.Dir(exe)
 	}
-	if cwd, err := os.Getwd(); err == nil {
-		cwdPath := filepath.Join(cwd, settingsName)
-		if len(candidates) == 0 || !samePath(candidates[0], cwdPath) {
-			candidates = append(candidates, cwdPath)
+	cwd := ""
+	if wd, err := os.Getwd(); err == nil {
+		cwd = wd
+	}
+	userDir := ""
+	if dir, err := os.UserConfigDir(); err == nil {
+		userDir = filepath.Join(dir, AppDirName)
+	}
+	return findIn(exeDir, userDir, cwd)
+}
+
+func findIn(exeDir, userDir, cwd string) (string, error) {
+	var candidates []string
+	add := func(dir string) {
+		if dir == "" {
+			return
 		}
+		path := filepath.Join(dir, settingsName)
+		for _, existing := range candidates {
+			if samePath(existing, path) {
+				return
+			}
+		}
+		candidates = append(candidates, path)
 	}
-	for _, p := range candidates {
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			return p, nil
+	add(exeDir)
+	add(userDir)
+	add(cwd)
+
+	for _, path := range candidates {
+		if st, err := os.Stat(path); err == nil && !st.IsDir() {
+			return path, nil
 		}
 	}
 	if len(candidates) == 0 {
 		return "", fmt.Errorf("fant ikke %s", settingsName)
 	}
-	dest := candidates[0]
-	if err := os.WriteFile(dest, []byte(Template()), 0600); err != nil {
-		return "", fmt.Errorf("fant ikke %s, og klarte ikke å lage den: %v", settingsName, err)
+	var lastErr error
+	for _, dest := range candidates {
+		if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+			lastErr = err
+			continue
+		}
+		if err := os.WriteFile(dest, []byte(Template()), 0600); err != nil {
+			lastErr = err
+			continue
+		}
+		return "", fmt.Errorf("laget %s. Fyll inn passord fra printeren og start programmet på nytt.", dest)
 	}
-	return "", fmt.Errorf("laget %s. Fyll inn passord fra printeren og start programmet på nytt.", dest)
+	return "", fmt.Errorf("fant ikke %s, og klarte ikke å lage den: %v", settingsName, lastErr)
 }
 
 func Load(path string) (Config, error) {

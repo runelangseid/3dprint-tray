@@ -30,6 +30,51 @@ func TestLoadPushover(t *testing.T) {
 	}
 }
 
+func TestFindSettingsLocations(t *testing.T) {
+	root := t.TempDir()
+	exeDir := filepath.Join(root, "exe")
+	userDir := filepath.Join(root, "user")
+	cwd := filepath.Join(root, "cwd")
+	for _, dir := range []string{exeDir, userDir, cwd} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exeFile := filepath.Join(exeDir, settingsName)
+	userFile := filepath.Join(userDir, settingsName)
+	if err := os.WriteFile(exeFile, []byte("exe"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(userFile, []byte("user"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := findIn(exeDir, userDir, cwd)
+	if err != nil || !samePath(got, exeFile) {
+		t.Fatalf("got %s err %v", got, err)
+	}
+
+	if err := os.Remove(exeFile); err != nil {
+		t.Fatal(err)
+	}
+	got, err = findIn(exeDir, userDir, cwd)
+	if err != nil || !samePath(got, userFile) {
+		t.Fatalf("user fallback %s err %v", got, err)
+	}
+
+	blocked := filepath.Join(root, "blocked")
+	if err := os.WriteFile(blocked, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	freshUser := filepath.Join(root, "fresh-user")
+	_, err = findIn(filepath.Join(blocked, "bin"), freshUser, "")
+	if err == nil || !strings.Contains(err.Error(), filepath.Join(freshUser, settingsName)) {
+		t.Fatal(err)
+	}
+	if _, statErr := os.Stat(filepath.Join(freshUser, settingsName)); statErr != nil {
+		t.Fatal(statErr)
+	}
+}
+
 func writeSettings(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "settings.ini")
