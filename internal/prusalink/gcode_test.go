@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"heat-button/internal/config"
+	"3dprint-tray/internal/config"
 )
 
 func TestHeatGcode(t *testing.T) {

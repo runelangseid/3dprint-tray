@@ -23,12 +23,76 @@ jobs:
       - name: Test
         run: go test ./...
 
-      - name: Bygg preheat.exe
-        run: go build -ldflags "-s -w -H windowsgui" -o preheat.exe ./cmd/preheat
+      - name: Bygg 3dprint-tray.exe
+        run: go build -ldflags "-s -w -H windowsgui" -o 3dprint-tray.exe ./cmd/3dprint-tray
 
       - name: Last opp programmet
         uses: actions/upload-artifact@v7
         with:
-          name: preheat-windows
-          path: preheat.exe
+          name: 3dprint-tray-windows
+          path: |
+            3dprint-tray.exe
+            settings.example.ini
           if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-main
+      cancel-in-progress: false
+    steps:
+      - name: Hent koden
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Hent programmet
+        uses: actions/download-artifact@v7
+        with:
+          name: 3dprint-tray-windows
+
+      - name: Finn neste versjon
+        id: version
+        run: |
+          git fetch --tags --force
+          python3 - <<'PY'
+          import os, re, subprocess
+
+          tags = subprocess.check_output(["git", "tag", "-l", "v*"], text=True).split()
+          best = None
+          for tag in tags:
+              match = re.fullmatch(r"v(\d+)(?:\.(\d+))?(?:\.(\d+))?", tag)
+              if not match:
+                  continue
+              version = (
+                  int(match.group(1)),
+                  int(match.group(2) or 0),
+                  int(match.group(3) or 0),
+              )
+              if best is None or version > best:
+                  best = version
+
+          if best is None:
+              nxt = (1, 0, 0)
+          else:
+              nxt = (best[0], best[1], best[2] + 1)
+
+          tag = f"v{nxt[0]}.{nxt[1]}.{nxt[2]}"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"tag={tag}\n")
+          print(tag)
+          PY
+
+      - name: Lag release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" \
+            3dprint-tray.exe \
+            settings.example.ini \
+            --title "${{ steps.version.outputs.tag }}" \
+            --generate-notes

@@ -3,9 +3,9 @@ package alert
 import (
 	"testing"
 
-	"heat-button/internal/config"
-	"heat-button/internal/prusalink"
-	"heat-button/internal/pushover"
+	"3dprint-tray/internal/config"
+	"3dprint-tray/internal/prusalink"
+	"3dprint-tray/internal/pushover"
 )
 
 func snap(state, job, msg string) prusalink.Snapshot {

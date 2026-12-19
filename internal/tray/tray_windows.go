@@ -16,11 +16,12 @@ import (
 	"time"
 	"unsafe"
 
-	"heat-button/internal/alert"
-	"heat-button/internal/config"
-	"heat-button/internal/homeassistant"
-	"heat-button/internal/prusalink"
-	"heat-button/internal/pushover"
+	"3dprint-tray/internal/alert"
+	"3dprint-tray/internal/autostart"
+	"3dprint-tray/internal/config"
+	"3dprint-tray/internal/homeassistant"
+	"3dprint-tray/internal/prusalink"
+	"3dprint-tray/internal/pushover"
 )
 
 const (
@@ -43,6 +44,8 @@ const (
 
 	mfGrayed    = 0x00000001
 	mfDisabled  = 0x00000002
+	mfChecked   = 0x00000008
+	mfPopup     = 0x00000010
 	mfString    = 0x00000000
 	mfSeparator = 0x00000800
 
@@ -63,7 +66,7 @@ const (
 	errorAlreadyExists = 183
 )
 
-var errAlreadyRunning = errors.New("Heat Button kjører allerede. Ikonet ligger i systemkurven.")
+var errAlreadyRunning = errors.New("3dprint-tray kjører allerede. Ikonet ligger i systemkurven.")
 
 var (
 	user32   = syscall.NewLazyDLL("user32.dll")
@@ -194,6 +197,7 @@ func Run() error {
 	if err != nil {
 		return err
 	}
+	_ = autostart.Refresh()
 	ctx, cancel := context.WithCancel(context.Background())
 	tray = &app{
 		cfg:    cfg,
@@ -237,7 +241,7 @@ func (a *app) createWindow() error {
 		return fmt.Errorf("klarte ikke å starte vinduet: %v", err)
 	}
 	cursor, _, _ := pLoadCursor.Call(0, uintptr(idcArrow))
-	className, err := syscall.UTF16PtrFromString("HeatButtonTray")
+	className, err := syscall.UTF16PtrFromString("PrintTray3D")
 	if err != nil {
 		return err
 	}
@@ -354,27 +358,13 @@ func (a *app) wndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 
 func (a *app) showMenu() {
 	snap, notice, busy := a.current()
-	v := buildView(a.cfg, snap, notice, busy)
+	on, _ := autostart.Enabled()
+	v := buildView(a.cfg, snap, notice, busy, on)
 	menu, _, _ := pCreatePopupMenu.Call()
 	if menu == 0 {
 		return
 	}
-	for _, line := range v.lines {
-		if line.separator {
-			pAppendMenu.Call(menu, mfSeparator, 0, 0)
-			continue
-		}
-		flags := uintptr(mfString)
-		if line.disabled {
-			flags |= mfGrayed | mfDisabled
-		}
-		text, err := syscall.UTF16PtrFromString(line.text)
-		if err != nil {
-			continue
-		}
-		pAppendMenu.Call(menu, flags, uintptr(line.id), uintptr(unsafe.Pointer(text)))
-		runtime.KeepAlive(text)
-	}
+	appendMenuLines(menu, v.lines)
 	var pt point
 	pGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 	focusWindow(a.hwnd)
@@ -394,11 +384,62 @@ func (a *app) showMenu() {
 	}
 }
 
+func appendMenuLines(menu uintptr, lines []menuLine) {
+	for _, line := range lines {
+		if line.separator {
+			pAppendMenu.Call(menu, mfSeparator, 0, 0)
+			continue
+		}
+		text, err := syscall.UTF16PtrFromString(line.text)
+		if err != nil {
+			continue
+		}
+		if len(line.children) > 0 {
+			sub, _, _ := pCreatePopupMenu.Call()
+			if sub == 0 {
+				continue
+			}
+			appendMenuLines(sub, line.children)
+			flags := uintptr(mfString | mfPopup)
+			if line.disabled {
+				flags |= mfGrayed | mfDisabled
+			}
+			pAppendMenu.Call(menu, flags, sub, uintptr(unsafe.Pointer(text)))
+			runtime.KeepAlive(text)
+			continue
+		}
+		flags := uintptr(mfString)
+		if line.disabled {
+			flags |= mfGrayed | mfDisabled
+		}
+		if line.checked {
+			flags |= mfChecked
+		}
+		pAppendMenu.Call(menu, flags, uintptr(line.id), uintptr(unsafe.Pointer(text)))
+		runtime.KeepAlive(text)
+	}
+}
+
 func (a *app) onCommand(id int) {
 	switch id {
 	case idQuit:
 		a.requestQuit()
 		pPostMessage.Call(a.hwnd, wmClose, 0, 0)
+	case idAutostart:
+		on, err := autostart.Enabled()
+		if err != nil {
+			a.note(err.Error())
+			return
+		}
+		if err := autostart.Set(!on); err != nil {
+			a.note(err.Error())
+			return
+		}
+		if on {
+			a.note("Starter ikke lenger med Windows.")
+		} else {
+			a.note("Starter med Windows.")
+		}
 	case idOpen:
 		openBrowser("http://" + a.cfg.IP + "/")
 	case idRefresh:
@@ -685,7 +726,8 @@ func (a *app) requestQuit() {
 
 func (a *app) applyIcon() {
 	snap, notice, busy := a.current()
-	v := buildView(a.cfg, snap, notice, busy)
+	on, _ := autostart.Enabled()
+	v := buildView(a.cfg, snap, notice, busy, on)
 	h, err := a.iconHandle(v.kind, iconBucket(v.progress))
 	a.nidMu.Lock()
 	defer a.nidMu.Unlock()
@@ -745,7 +787,7 @@ func (a *app) iconHandle(kind iconKind, progress int) (uintptr, error) {
 
 func loadTrayIcon(kind iconKind, progress int) (uintptr, error) {
 	ico := trayICO(kindColor(kind), progress)
-	path := filepath.Join(os.TempDir(), fmt.Sprintf("heat-button-%d-%d.ico", kind, progress))
+	path := filepath.Join(os.TempDir(), fmt.Sprintf("3dprint-tray-%d-%d.ico", kind, progress))
 	if err := os.WriteFile(path, ico, 0644); err != nil {
 		return 0, err
 	}
@@ -803,7 +845,7 @@ func shellNotify(msg uintptr, nid *notifyIconData) error {
 }
 
 func acquireInstance() error {
-	name, err := syscall.UTF16PtrFromString(`Local\HeatButtonTray`)
+	name, err := syscall.UTF16PtrFromString(`Local\PrintTray3D`)
 	if err != nil {
 		return err
 	}
@@ -820,7 +862,7 @@ func acquireInstance() error {
 }
 
 func ShowError(text string) {
-	title, _ := syscall.UTF16PtrFromString("Heat Button")
+	title, _ := syscall.UTF16PtrFromString("3dprint-tray")
 	body, _ := syscall.UTF16PtrFromString(text)
 	const mbIconError = 0x00000010
 	pMessageBox.Call(0, uintptr(unsafe.Pointer(body)), uintptr(unsafe.Pointer(title)), mbIconError)

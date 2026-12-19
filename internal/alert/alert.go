@@ -4,9 +4,9 @@ import (
 	"strings"
 	"sync"
 
-	"heat-button/internal/config"
-	"heat-button/internal/prusalink"
-	"heat-button/internal/pushover"
+	"3dprint-tray/internal/config"
+	"3dprint-tray/internal/prusalink"
+	"3dprint-tray/internal/pushover"
 )
 
 type Kind int

@@ -71,7 +71,7 @@ func TestFindSettingsLocations(t *testing.T) {
 	if err := os.WriteFile(userFile, []byte("user"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := findIn(exeDir, userDir, cwd)
+	got, err := findIn(exeDir, userDir, "", cwd)
 	if err != nil || !samePath(got, exeFile) {
 		t.Fatalf("got %s err %v", got, err)
 	}
@@ -79,9 +79,25 @@ func TestFindSettingsLocations(t *testing.T) {
 	if err := os.Remove(exeFile); err != nil {
 		t.Fatal(err)
 	}
-	got, err = findIn(exeDir, userDir, cwd)
+	got, err = findIn(exeDir, userDir, "", cwd)
 	if err != nil || !samePath(got, userFile) {
 		t.Fatalf("user fallback %s err %v", got, err)
+	}
+
+	legacyDir := filepath.Join(root, "legacy")
+	if err := os.Mkdir(legacyDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	legacyFile := filepath.Join(legacyDir, settingsName)
+	if err := os.WriteFile(legacyFile, []byte("legacy"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(userFile); err != nil {
+		t.Fatal(err)
+	}
+	got, err = findIn(exeDir, userDir, legacyDir, cwd)
+	if err != nil || !samePath(got, legacyFile) {
+		t.Fatalf("legacy fallback %s err %v", got, err)
 	}
 
 	blocked := filepath.Join(root, "blocked")
@@ -89,7 +105,7 @@ func TestFindSettingsLocations(t *testing.T) {
 		t.Fatal(err)
 	}
 	freshUser := filepath.Join(root, "fresh-user")
-	_, err = findIn(filepath.Join(blocked, "bin"), freshUser, "")
+	_, err = findIn(filepath.Join(blocked, "bin"), freshUser, "", "")
 	if err == nil || !strings.Contains(err.Error(), filepath.Join(freshUser, settingsName)) {
 		t.Fatal(err)
 	}

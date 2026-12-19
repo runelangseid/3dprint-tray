@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"heat-button/internal/config"
+	"3dprint-tray/internal/config"
 )
 
 const (

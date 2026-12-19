@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	settingsName = "settings.ini"
-	AppDirName   = "Heat Button"
+	settingsName     = "settings.ini"
+	AppDirName       = "3dprint-tray"
+	legacyAppDirName = "Heat Button"
 )
 
 type Config struct {
@@ -41,40 +42,27 @@ func Find() (string, error) {
 		cwd = wd
 	}
 	userDir := ""
+	legacyUserDir := ""
 	if dir, err := os.UserConfigDir(); err == nil {
 		userDir = filepath.Join(dir, AppDirName)
+		legacyUserDir = filepath.Join(dir, legacyAppDirName)
 	}
-	return findIn(exeDir, userDir, cwd)
+	return findIn(exeDir, userDir, legacyUserDir, cwd)
 }
 
-func findIn(exeDir, userDir, cwd string) (string, error) {
-	var candidates []string
-	add := func(dir string) {
-		if dir == "" {
-			return
-		}
-		path := filepath.Join(dir, settingsName)
-		for _, existing := range candidates {
-			if samePath(existing, path) {
-				return
-			}
-		}
-		candidates = append(candidates, path)
-	}
-	add(exeDir)
-	add(userDir)
-	add(cwd)
-
-	for _, path := range candidates {
+func findIn(exeDir, userDir, legacyUserDir, cwd string) (string, error) {
+	search := settingsCandidates(exeDir, userDir, legacyUserDir, cwd)
+	for _, path := range search {
 		if st, err := os.Stat(path); err == nil && !st.IsDir() {
 			return path, nil
 		}
 	}
-	if len(candidates) == 0 {
+	create := settingsCandidates(exeDir, userDir, cwd)
+	if len(create) == 0 {
 		return "", fmt.Errorf("fant ikke %s", settingsName)
 	}
 	var lastErr error
-	for _, dest := range candidates {
+	for _, dest := range create {
 		if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
 			lastErr = err
 			continue
@@ -86,6 +74,27 @@ func findIn(exeDir, userDir, cwd string) (string, error) {
 		return "", fmt.Errorf("laget %s. Fyll inn passord fra printeren og start programmet på nytt.", dest)
 	}
 	return "", fmt.Errorf("fant ikke %s, og klarte ikke å lage den: %v", settingsName, lastErr)
+}
+
+func settingsCandidates(dirs ...string) []string {
+	var candidates []string
+	for _, dir := range dirs {
+		if dir == "" {
+			continue
+		}
+		path := filepath.Join(dir, settingsName)
+		seen := false
+		for _, existing := range candidates {
+			if samePath(existing, path) {
+				seen = true
+				break
+			}
+		}
+		if !seen {
+			candidates = append(candidates, path)
+		}
+	}
+	return candidates
 }
 
 func Load(path string) (Config, error) {

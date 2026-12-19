@@ -5,8 +5,8 @@ import (
 	"math"
 	"strings"
 
-	"heat-button/internal/config"
-	"heat-button/internal/prusalink"
+	"3dprint-tray/internal/config"
+	"3dprint-tray/internal/prusalink"
 )
 
 const (
@@ -25,8 +25,10 @@ const (
 	idRefresh  = 15
 	idQuit     = 16
 	idTestPush = 17
-	idPowerOn  = 18
-	idPowerOff = 19
+	idPowerOn   = 18
+	idPowerOff  = 19
+	idAutostart = 20
+	idSetup     = 21
 )
 
 type iconKind int
@@ -48,7 +50,9 @@ type menuLine struct {
 	text      string
 	id        int
 	disabled  bool
+	checked   bool
 	separator bool
+	children  []menuLine
 }
 
 type view struct {
@@ -58,7 +62,7 @@ type view struct {
 	lines    []menuLine
 }
 
-func buildView(cfg config.Config, s prusalink.Snapshot, notice string, busy bool) view {
+func buildView(cfg config.Config, s prusalink.Snapshot, notice string, busy bool, autostart bool) view {
 	label, kind, progress := describe(s)
 	v := view{
 		tooltip:  tooltip(cfg.Title, s, label, notice),
@@ -108,10 +112,16 @@ func buildView(cfg config.Config, s prusalink.Snapshot, notice string, busy bool
 		item(idOpen, "Åpne PrusaLink", false),
 		item(idRefresh, "Oppdater nå", false),
 	)
+	setup := menuLine{id: idSetup, text: "Oppsett"}
+	start := item(idAutostart, "Start med Windows", false)
+	start.checked = autostart
+	setup.children = append(setup.children, start)
 	if cfg.PushoverEnabled() {
-		v.lines = append(v.lines, item(idTestPush, "Test Pushover", busy))
+		setup.children = append(setup.children, item(idTestPush, "Test Pushover", busy))
 	}
 	v.lines = append(v.lines,
+		separator(),
+		setup,
 		separator(),
 		item(idQuit, "Avslutt", false),
 	)

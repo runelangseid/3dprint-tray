@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"heat-button/internal/tray"
+	"3dprint-tray/internal/tray"
 )
 
 func main() {

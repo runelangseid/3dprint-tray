@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"heat-button/internal/config"
+	"3dprint-tray/internal/config"
 )
 
 func NewClient() *http.Client {

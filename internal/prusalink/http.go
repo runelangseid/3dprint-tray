@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strings"
 
-	"heat-button/internal/config"
+	"3dprint-tray/internal/config"
 )
 
 func doDigest(ctx context.Context, client *http.Client, method, rawURL, username, password string, body []byte, headers map[string]string) (string, int, error) {
