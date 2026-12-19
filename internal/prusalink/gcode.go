@@ -7,6 +7,24 @@ import (
 	"heat-button/internal/config"
 )
 
+const (
+	PreheatFilename = "petg-preheat.gcode"
+	HeatOffFilename = "heat-off.gcode"
+)
+
+func IsOwnJob(name string) bool {
+	name = strings.ReplaceAll(name, "\\", "/")
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		name = name[i+1:]
+	}
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case PreheatFilename, HeatOffFilename:
+		return true
+	default:
+		return false
+	}
+}
+
 func CanPreheat(state string) bool {
 	switch strings.ToUpper(strings.TrimSpace(state)) {
 	case "IDLE", "READY", "FINISHED", "STOPPED":

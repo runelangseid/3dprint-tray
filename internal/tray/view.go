@@ -24,6 +24,7 @@ const (
 	idOpen     = 14
 	idRefresh  = 15
 	idQuit     = 16
+	idTestPush = 17
 )
 
 type iconKind int
@@ -98,6 +99,11 @@ func buildView(cfg config.Config, s prusalink.Snapshot, notice string, busy bool
 		separator(),
 		item(idOpen, "Åpne PrusaLink", false),
 		item(idRefresh, "Oppdater nå", false),
+	)
+	if cfg.PushoverEnabled() {
+		v.lines = append(v.lines, item(idTestPush, "Test Pushover", busy))
+	}
+	v.lines = append(v.lines,
 		separator(),
 		item(idQuit, "Avslutt", false),
 	)

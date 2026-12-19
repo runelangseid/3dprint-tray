@@ -33,6 +33,22 @@ func TestBuildViewIdleCold(t *testing.T) {
 	if !strings.Contains(line(v, idPreheat).text, "230 / 85") {
 		t.Fatal(line(v, idPreheat).text)
 	}
+	if line(v, idTestPush).text != "" {
+		t.Fatal("pushover test should stay hidden without keys")
+	}
+}
+
+func TestPushoverMenu(t *testing.T) {
+	cfg := config.Config{Title: "MK4S", Nozzle: 230, Bed: 85, PushoverUser: "user", PushoverToken: "token"}
+	s := prusalink.Snapshot{Online: true, State: "IDLE"}
+	v := buildView(cfg, s, "", false)
+	if line(v, idTestPush).text != "Test Pushover" || line(v, idTestPush).disabled {
+		t.Fatalf("%+v", line(v, idTestPush))
+	}
+	busy := buildView(cfg, s, "", true)
+	if !line(busy, idTestPush).disabled {
+		t.Fatal("test push should wait while a command is running")
+	}
 }
 
 func TestBuildViewHeatingAndPrinting(t *testing.T) {

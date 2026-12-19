@@ -39,6 +39,14 @@ type Snapshot struct {
 	PrinterMessage string
 }
 
+func cleanStatusMessage(message string) string {
+	message = strings.TrimSpace(message)
+	if message == "" || strings.EqualFold(message, "OK") {
+		return ""
+	}
+	return message
+}
+
 type statusResponse struct {
 	Printer struct {
 		State         string   `json:"state"`
@@ -90,8 +98,8 @@ func FetchStatus(ctx context.Context, client *http.Client, cfg config.Config) (S
 	if parsed.Printer.TargetBed != nil {
 		s.TargetBed = *parsed.Printer.TargetBed
 	}
-	if parsed.Printer.StatusPrinter != nil && !parsed.Printer.StatusPrinter.OK {
-		s.PrinterMessage = parsed.Printer.StatusPrinter.Message
+	if parsed.Printer.StatusPrinter != nil {
+		s.PrinterMessage = cleanStatusMessage(parsed.Printer.StatusPrinter.Message)
 	}
 	if parsed.Job != nil {
 		if parsed.Job.ID != nil {
@@ -141,11 +149,11 @@ func FetchJobName(ctx context.Context, client *http.Client, cfg config.Config) (
 }
 
 func Preheat(ctx context.Context, client *http.Client, cfg config.Config) error {
-	return uploadAndPrint(ctx, client, cfg, "petg-preheat.gcode", preheatGcode(cfg))
+	return uploadAndPrint(ctx, client, cfg, PreheatFilename, preheatGcode(cfg))
 }
 
 func HeatOff(ctx context.Context, client *http.Client, cfg config.Config) error {
-	return uploadAndPrint(ctx, client, cfg, "heat-off.gcode", heatOffGcode(cfg))
+	return uploadAndPrint(ctx, client, cfg, HeatOffFilename, heatOffGcode(cfg))
 }
 
 func uploadAndPrint(ctx context.Context, client *http.Client, cfg config.Config, filename, gcode string) error {

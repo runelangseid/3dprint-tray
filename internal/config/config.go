@@ -21,6 +21,8 @@ type Config struct {
 	Storage        string
 	Model          string
 	NozzleDiameter string
+	PushoverUser   string
+	PushoverToken  string
 }
 
 func Find() (string, error) {
@@ -102,7 +104,16 @@ func Load(path string) (Config, error) {
 	if cfg.TimerMinutes, err = requiredInt(values, "timer_minutes", 0, 240); err != nil {
 		return cfg, err
 	}
+	cfg.PushoverUser = values["pushover_user"]
+	cfg.PushoverToken = values["pushover_token"]
+	if (cfg.PushoverUser == "") != (cfg.PushoverToken == "") {
+		return cfg, fmt.Errorf("pushover_user og pushover_token må fylles ut sammen, eller stå tomme")
+	}
 	return cfg, nil
+}
+
+func (c Config) PushoverEnabled() bool {
+	return c.PushoverUser != "" && c.PushoverToken != ""
 }
 
 func Template() string {
@@ -128,6 +139,12 @@ storage = usb
 # Må stemme med printeren, ellers ber skjermen om bekreftelse.
 model = MK4S
 nozzle_diameter = 0.4
+
+# Pushover. Tomme felt skrur av varselet.
+# Brukernøkkelen står på https://pushover.net/
+# App-nøkkelen lages under Your Applications.
+pushover_user =
+pushover_token =
 `
 }
 

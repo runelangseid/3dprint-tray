@@ -30,6 +30,8 @@ Menyen har forvarming, avslåing av varme, pause, fortsett, avbryt jobb og en le
 
 Temperaturene for forvarming står i `settings.ini` (`nozzle` og `bed`). `timer_minutes` er hvor lenge varmen blir stående på.
 
+Pushover er valgfritt. Fyll inn `pushover_user` og `pushover_token` for varsel når en print er ferdig, og et høyere prioritert varsel når skriveren trenger deg, har feil, eller pauser med en melding. Forvarming og avslåing varsler ikke. En tilstand som allerede gjelder når programmet starter, sendes ikke på nytt, men en print som blir ferdig etterpå gjør det. Menyen har «Test Pushover» når nøklene er satt. Brukernøkkelen står på [pushover.net](https://pushover.net/), og app-nøkkelen lages under Your Applications.
+
 ## Bygg lokalt
 
 [Go](https://go.dev/dl/) må være installert.
@@ -55,4 +57,6 @@ go test ./...
 | `cmd/preheat` | Oppstart |
 | `internal/config` | Lesing av `settings.ini` |
 | `internal/prusalink` | PrusaLink: digest-innlogging, status, jobb og gcode |
+| `internal/alert` | Når et Pushover-varsel skal sendes |
+| `internal/pushover` | Kall mot Pushover |
 | `internal/tray` | Systemkurv, ikon og meny |

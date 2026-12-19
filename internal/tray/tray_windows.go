@@ -16,8 +16,10 @@ import (
 	"time"
 	"unsafe"
 
+	"heat-button/internal/alert"
 	"heat-button/internal/config"
 	"heat-button/internal/prusalink"
+	"heat-button/internal/pushover"
 )
 
 const (
@@ -170,6 +172,8 @@ type app struct {
 	nidMu   sync.Mutex
 	nid     *notifyIconData
 	removed bool
+
+	watch alert.Watch
 }
 
 var (
@@ -403,13 +407,18 @@ func (a *app) onCommand(id int) {
 		if a.cfg.TimerMinutes > 0 {
 			msg = fmt.Sprintf("Forvarming er startet. Varmen står på i %d minutter.", a.cfg.TimerMinutes)
 		}
-		a.startAction("Forvarmer …", msg, func() error {
+		a.runOwnJob("Forvarmer …", msg, func() error {
 			return prusalink.Preheat(a.ctx, a.client, a.cfg)
 		})
 	case idHeatOff:
-		a.startAction("Slår av varmen …", "Varmen slås av.", func() error {
+		a.runOwnJob("Slår av varmen …", "Varmen slås av.", func() error {
 			return prusalink.HeatOff(a.ctx, a.client, a.cfg)
 		})
+	case idTestPush:
+		if a.cfg.PushoverEnabled() {
+			a.note("Sender testvarsel …")
+			a.sendPush(alert.Event{Kind: alert.KindTest})
+		}
 	case idPause:
 		a.mu.Lock()
 		jobID := a.snap.JobID
@@ -422,7 +431,12 @@ func (a *app) onCommand(id int) {
 			return
 		}
 		a.startAction("Setter på pause …", "Satt på pause.", func() error {
-			return prusalink.JobCommand(a.ctx, a.client, a.cfg, jobID, "pause")
+			a.watch.MuteNextPause()
+			err := prusalink.JobCommand(a.ctx, a.client, a.cfg, jobID, "pause")
+			if err != nil {
+				a.watch.CancelMutePause()
+			}
+			return err
 		})
 	case idCancel:
 		a.mu.Lock()
@@ -432,6 +446,17 @@ func (a *app) onCommand(id int) {
 			return prusalink.JobCommand(a.ctx, a.client, a.cfg, jobID, "cancel")
 		})
 	}
+}
+
+func (a *app) runOwnJob(pending, success string, fn func() error) {
+	a.startAction(pending, success, func() error {
+		a.watch.MuteNextFinish()
+		err := fn()
+		if err != nil {
+			a.watch.CancelMuteFinish()
+		}
+		return err
+	})
 }
 
 func (a *app) startAction(pending, success string, fn func() error) {
@@ -508,6 +533,11 @@ func (a *app) poll() {
 				jobFor = 0
 			}
 			snap.JobName = jobName
+			if a.cfg.PushoverEnabled() {
+				for _, ev := range a.watch.Observe(snap) {
+					a.sendPush(ev)
+				}
+			}
 			a.publish(snap)
 		}
 
@@ -551,6 +581,46 @@ func (a *app) current() (prusalink.Snapshot, string, bool) {
 		a.noticeUntil = time.Time{}
 	}
 	return a.snap, a.notice, a.busy
+}
+
+func (a *app) note(text string) {
+	a.mu.Lock()
+	a.notice = text
+	a.noticeUntil = time.Now().Add(12 * time.Second)
+	a.mu.Unlock()
+	a.postUpdate()
+}
+
+func (a *app) sendPush(ev alert.Event) {
+	msg := alert.Format(a.cfg, ev)
+	go func() {
+		var err error
+		for attempt := 0; attempt < 2; attempt++ {
+			if attempt > 0 {
+				select {
+				case <-time.After(3 * time.Second):
+				case <-a.ctx.Done():
+					return
+				}
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			err = pushover.Send(ctx, nil, a.cfg.PushoverUser, a.cfg.PushoverToken, msg)
+			cancel()
+			if err == nil || pushover.Rejected(err) {
+				break
+			}
+		}
+		if a.ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			a.note("Pushover: " + oneLine(err.Error()))
+			return
+		}
+		if ev.Kind == alert.KindTest {
+			a.note("Testvarsel sendt.")
+		}
+	}()
 }
 
 func (a *app) poke() {
