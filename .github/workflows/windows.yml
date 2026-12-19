@@ -13,10 +13,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Hent koden
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Sett opp Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: stable
 
@@ -27,7 +27,7 @@ jobs:
         run: go build -ldflags "-s -w -H windowsgui" -o preheat.exe ./cmd/preheat
 
       - name: Last opp programmet
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: preheat-windows
           path: preheat.exe
