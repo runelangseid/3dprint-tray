@@ -9,9 +9,8 @@ import (
 )
 
 const (
-	settingsName     = "settings.ini"
-	AppDirName       = "3dprint-tray"
-	legacyAppDirName = "Heat Button"
+	settingsName = "settings.ini"
+	AppDirName   = "3dprint-tray"
 )
 
 type Config struct {
@@ -42,16 +41,14 @@ func Find() (string, error) {
 		cwd = wd
 	}
 	userDir := ""
-	legacyUserDir := ""
 	if dir, err := os.UserConfigDir(); err == nil {
 		userDir = filepath.Join(dir, AppDirName)
-		legacyUserDir = filepath.Join(dir, legacyAppDirName)
 	}
-	return findIn(exeDir, userDir, legacyUserDir, cwd)
+	return findIn(exeDir, userDir, cwd)
 }
 
-func findIn(exeDir, userDir, legacyUserDir, cwd string) (string, error) {
-	search := settingsCandidates(exeDir, userDir, legacyUserDir, cwd)
+func findIn(exeDir, userDir, cwd string) (string, error) {
+	search := settingsCandidates(exeDir, userDir, cwd)
 	for _, path := range search {
 		if st, err := os.Stat(path); err == nil && !st.IsDir() {
 			return path, nil

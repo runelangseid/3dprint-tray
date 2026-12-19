@@ -13,11 +13,9 @@ import (
 )
 
 const (
-	runPath            = `Software\Microsoft\Windows\CurrentVersion\Run`
-	valueName          = "3dprint-tray"
-	legacyValueName    = "Heat Button"
-	shortcutName       = "3dprint-tray.lnk"
-	legacyShortcutName = "Heat Button.lnk"
+	runPath      = `Software\Microsoft\Windows\CurrentVersion\Run`
+	valueName    = "3dprint-tray"
+	shortcutName = "3dprint-tray.lnk"
 
 	keyQueryValue     = 0x0001
 	keySetValue       = 0x0002
@@ -35,14 +33,10 @@ var (
 )
 
 func Enabled() (bool, error) {
-	if shortcutExists(shortcutName) || shortcutExists(legacyShortcutName) {
+	if shortcutExists() {
 		return true, nil
 	}
-	_, ok, err := readRun(valueName)
-	if err != nil || ok {
-		return ok, err
-	}
-	_, ok, err = readRun(legacyValueName)
+	_, ok, err := readRun()
 	return ok, err
 }
 
@@ -52,21 +46,15 @@ func Set(enabled bool) error {
 		if err != nil {
 			return err
 		}
-		if err := writeRun(valueName, commandFor(exe)); err != nil {
+		if err := writeRun(commandFor(exe)); err != nil {
 			return err
 		}
-		if err := deleteRun(legacyValueName); err != nil {
-			return err
-		}
-		return removeShortcuts()
+		return removeShortcut()
 	}
-	if err := deleteRun(valueName); err != nil {
+	if err := deleteRun(); err != nil {
 		return err
 	}
-	if err := deleteRun(legacyValueName); err != nil {
-		return err
-	}
-	return removeShortcuts()
+	return removeShortcut()
 }
 
 func Refresh() error {
@@ -94,16 +82,16 @@ func commandFor(exe string) string {
 	return `"` + exe + `"`
 }
 
-func shortcutPath(name string) string {
+func shortcutPath() string {
 	appdata := os.Getenv("APPDATA")
 	if appdata == "" {
 		return ""
 	}
-	return filepath.Join(appdata, `Microsoft\Windows\Start Menu\Programs\Startup`, name)
+	return filepath.Join(appdata, `Microsoft\Windows\Start Menu\Programs\Startup`, shortcutName)
 }
 
-func shortcutExists(name string) bool {
-	path := shortcutPath(name)
+func shortcutExists() bool {
+	path := shortcutPath()
 	if path == "" {
 		return false
 	}
@@ -111,17 +99,8 @@ func shortcutExists(name string) bool {
 	return err == nil && !st.IsDir()
 }
 
-func removeShortcuts() error {
-	for _, name := range []string{shortcutName, legacyShortcutName} {
-		if err := removeShortcut(name); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func removeShortcut(name string) error {
-	path := shortcutPath(name)
+func removeShortcut() error {
+	path := shortcutPath()
 	if path == "" {
 		return nil
 	}
@@ -156,14 +135,14 @@ func openRun(access uint32) (syscall.Handle, error) {
 	return key, nil
 }
 
-func readRun(value string) (string, bool, error) {
+func readRun() (string, bool, error) {
 	key, err := openRun(keyQueryValue)
 	if err != nil {
 		return "", false, err
 	}
 	defer pRegCloseKey.Call(uintptr(key))
 
-	name, err := syscall.UTF16PtrFromString(value)
+	name, err := syscall.UTF16PtrFromString(valueName)
 	if err != nil {
 		return "", false, err
 	}
@@ -203,18 +182,18 @@ func readRun(value string) (string, bool, error) {
 	if r != 0 {
 		return "", false, fmt.Errorf("klarte ikke å lese oppstart: %w", syscall.Errno(r))
 	}
-	got := strings.TrimSpace(syscall.UTF16ToString(buf))
-	return got, got != "", nil
+	value := strings.TrimSpace(syscall.UTF16ToString(buf))
+	return value, value != "", nil
 }
 
-func writeRun(value, command string) error {
+func writeRun(command string) error {
 	key, err := openRun(keySetValue)
 	if err != nil {
 		return err
 	}
 	defer pRegCloseKey.Call(uintptr(key))
 
-	name, err := syscall.UTF16PtrFromString(value)
+	name, err := syscall.UTF16PtrFromString(valueName)
 	if err != nil {
 		return err
 	}
@@ -238,14 +217,14 @@ func writeRun(value, command string) error {
 	return nil
 }
 
-func deleteRun(value string) error {
+func deleteRun() error {
 	key, err := openRun(keySetValue)
 	if err != nil {
 		return err
 	}
 	defer pRegCloseKey.Call(uintptr(key))
 
-	name, err := syscall.UTF16PtrFromString(value)
+	name, err := syscall.UTF16PtrFromString(valueName)
 	if err != nil {
 		return err
 	}

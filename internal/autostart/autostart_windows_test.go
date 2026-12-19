@@ -19,23 +19,35 @@ func TestCommandForQuotesPath(t *testing.T) {
 }
 
 func TestSetAndEnabled(t *testing.T) {
-	prev, hadRun, err := readRun(valueName)
+	prev, hadRun, err := readRun()
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacyPrev, hadLegacyRun, err := readRun(legacyValueName)
-	if err != nil {
-		t.Fatal(err)
+	shortcut := shortcutPath()
+	var shortcutData []byte
+	if shortcutExists() {
+		shortcutData, err = os.ReadFile(shortcut)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
-	shortcut := shortcutPath(shortcutName)
-	legacyShortcut := shortcutPath(legacyShortcutName)
-	shortcutData := readIfExists(t, shortcut)
-	legacyShortcutData := readIfExists(t, legacyShortcut)
 	t.Cleanup(func() {
-		restoreRun(t, valueName, prev, hadRun)
-		restoreRun(t, legacyValueName, legacyPrev, hadLegacyRun)
-		restoreFile(t, shortcut, shortcutData)
-		restoreFile(t, legacyShortcut, legacyShortcutData)
+		if hadRun {
+			if err := writeRun(prev); err != nil {
+				t.Errorf("restore Run: %v", err)
+			}
+		} else if err := deleteRun(); err != nil {
+			t.Errorf("clear Run: %v", err)
+		}
+		if shortcutData != nil {
+			if err := os.WriteFile(shortcut, shortcutData, 0644); err != nil {
+				t.Errorf("restore shortcut: %v", err)
+			}
+			return
+		}
+		if err := removeShortcut(); err != nil {
+			t.Errorf("clear shortcut: %v", err)
+		}
 	})
 
 	if err := Set(true); err != nil {
@@ -48,14 +60,14 @@ func TestSetAndEnabled(t *testing.T) {
 	if !on {
 		t.Fatal("expected autostart to be on")
 	}
-	value, ok, err := readRun(valueName)
+	value, ok, err := readRun()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !ok || value == "" {
 		t.Fatal("expected Run value")
 	}
-	if shortcutExists(shortcutName) || shortcutExists(legacyShortcutName) {
+	if shortcutExists() {
 		t.Fatal("startup shortcut should be removed when Run is used")
 	}
 
@@ -68,49 +80,5 @@ func TestSetAndEnabled(t *testing.T) {
 	}
 	if on {
 		t.Fatal("expected autostart to be off")
-	}
-}
-
-func readIfExists(t *testing.T, path string) []byte {
-	t.Helper()
-	if path == "" {
-		return nil
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		t.Fatal(err)
-	}
-	return data
-}
-
-func restoreRun(t *testing.T, name, prev string, had bool) {
-	t.Helper()
-	if had {
-		if err := writeRun(name, prev); err != nil {
-			t.Errorf("restore Run %s: %v", name, err)
-		}
-		return
-	}
-	if err := deleteRun(name); err != nil {
-		t.Errorf("clear Run %s: %v", name, err)
-	}
-}
-
-func restoreFile(t *testing.T, path string, data []byte) {
-	t.Helper()
-	if path == "" {
-		return
-	}
-	if data != nil {
-		if err := os.WriteFile(path, data, 0644); err != nil {
-			t.Errorf("restore %s: %v", path, err)
-		}
-		return
-	}
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		t.Errorf("clear %s: %v", path, err)
 	}
 }
